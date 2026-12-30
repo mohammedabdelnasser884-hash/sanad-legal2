@@ -408,11 +408,12 @@ export async function fetchMissedSessions(
     if (futureRes.error || pastRes.error) {
         return { data: null, error: pastRes.error || futureRes.error };
     }
-    const caseIdsWithFuture = new Set((futureRes.data || []).map((s: { case_id: string | null }) => s.case_id));
+    // الجلسات المستقلة (case_id = null) مش "قضية واحدة": كل واحدة بتتحسب لوحدها.
+    const caseIdsWithFuture = new Set((futureRes.data || []).map((s: { case_id: string | null }) => s.case_id).filter(Boolean));
     const seenCases = new Set<string | null>();
     const missed = ((pastRes.data || []) as unknown as MissedSessionRow[]).filter((s) => {
         if (caseIdsWithFuture.has(s.case_id)) return false;              // فيه جلسة جاية مجدولة لنفس القضية
-        if (seenCases.has(s.case_id)) return false;                      // مش آخر جلسة في القضية
+        if (s.case_id && seenCases.has(s.case_id)) return false;                     // مش آخر جلسة في القضية
         seenCases.add(s.case_id);
         if (s.result?.trim() || s.next_action?.trim()) return false;     // اتحدثت فعليًا (نتيجة أو خطوة تالية)
         if (missedSessionCaseStatus(s.cases) === 'منتهية') return false; // القضية اتقفلت بحكم نهائي
