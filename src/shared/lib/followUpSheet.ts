@@ -68,12 +68,12 @@ export function buildFollowUpSheetHtml(sessions: SheetSessionRow[], tasks: Sheet
     const courts = groupByCourt(sessions).map((g) => `
 <h2>🏛 ${escapeHtml(g.court)} <small>(${g.rows.length})</small></h2>
 <table>
-<colgroup><col style="width:3%"><col style="width:9%"><col style="width:17%"><col style="width:7%"><col style="width:9%"><col style="width:17%"><col style="width:26%"><col style="width:12%"></colgroup>
+<colgroup><col style="width:3%"><col style="width:9%"><col style="width:17%"><col style="width:7%"><col style="width:12%"><col style="width:17%"><col style="width:23%"><col style="width:12%"></colgroup>
 <thead><tr><th>م</th><th>رقم الدعوى</th><th>الخصوم</th><th>الدائرة</th><th>الجلسة الفائتة</th><th>آخر قرار</th><th>القرار الجديد</th><th>الجلسة القادمة</th></tr></thead>
 <tbody>${g.rows.map((r) => `
 <tr><td>${++n}</td><td>${cell(r.caseNumber)}</td>
 <td>${cell(r.plaintiff)}<div class="vs">ضد</div>${cell(r.defendant)}</td>
-<td>${cell(r.circuit)}</td><td>${fmt(r.sessionDate)}</td>
+<td>${cell(r.circuit)}</td><td class="date">${fmt(r.sessionDate)}</td>
 <td>${cell(r.lastDecision)}${r.lastDecisionDate ? `<div class="muted">بجلسة ${fmt(r.lastDecisionDate)}</div>` : ''}</td>
 <td></td><td></td></tr>`).join('')}
 </tbody></table>`).join('');
@@ -81,10 +81,10 @@ export function buildFollowUpSheetHtml(sessions: SheetSessionRow[], tasks: Sheet
     const taskTable = tasks.length ? `
 <h2>📋 المهام والتذكيرات الفائتة <small>(${tasks.length})</small></h2>
 <table>
-<colgroup><col style="width:3%"><col style="width:45%"><col style="width:10%"><col style="width:42%"></colgroup>
+<colgroup><col style="width:3%"><col style="width:43%"><col style="width:12%"><col style="width:42%"></colgroup>
 <thead><tr><th>م</th><th>المهمة</th><th>تاريخها</th><th>ما تم</th></tr></thead>
 <tbody>${tasks.map((t, i) => `
-<tr><td>${i + 1}</td><td>${cell(t.title)}${t.notes ? `<div class="muted">${escapeHtml(t.notes)}</div>` : ''}</td><td>${fmt(t.dueDate)}</td><td></td></tr>`).join('')}
+<tr><td>${i + 1}</td><td>${cell(t.title)}${t.notes ? `<div class="muted">${escapeHtml(t.notes)}</div>` : ''}</td><td class="date">${fmt(t.dueDate)}</td><td></td></tr>`).join('')}
 </tbody></table>` : '';
 
     return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
@@ -102,6 +102,7 @@ tr{break-inside:avoid}
 th,td{border:1px solid #000;padding:4px;vertical-align:top;text-align:right;overflow-wrap:anywhere}
 th{background:#eee;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 td{height:52px}
+.date{white-space:nowrap;overflow-wrap:normal}
 .vs,.muted{font-size:9pt;color:#444}
 </style></head><body>${toArabicDigits(`
 <h1>كشف متابعة الجلسات والمهام الفائتة</h1>
