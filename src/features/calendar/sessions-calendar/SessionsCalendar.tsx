@@ -6,6 +6,8 @@ import MissedTab from './MissedTab';
 import { db } from '../../../supabaseClient';
 import { fetchMissedSessions } from '../../../shared/lib/dataAccess';
 import { I } from '../../../constants';
+import { toast } from '../../../shared/lib/notifications';
+import { loadFollowUpSheet, buildFollowUpSheetHtml } from '../../../shared/lib/followUpSheet';
 import type { MappedCase, MappedClient } from '../../../hooks/useAppData';
 import type { CaseSessionRow } from '../../../types';
 import type { NavigationState } from '../../../useNavigation';
@@ -120,6 +122,26 @@ function SessionsCalendar({ cases, clients, onOpenCase, onOpenReminders, onClien
         };
     }, [fetchMissedCount]);
 
+    const [printing, setPrinting] = useState(false);
+    const printFollowUpSheet = async () => {
+        // لازم النافذة تتفتح مع الضغطة نفسها، وإلا المتصفح بيمنعها
+        const win = window.open('', '_blank');
+        if (!win) { toast('❌ المتصفح منع فتح صفحة الطباعة — اسمح بالنوافذ المنبثقة', true); return; }
+        setPrinting(true);
+        try {
+            const todayStr = toDateStr(new Date());
+            const { rows, tasks } = await loadFollowUpSheet(db, todayStr);
+            win.document.write(buildFollowUpSheetHtml(rows, tasks, todayStr));
+            win.document.close();
+        } catch (e) {
+            console.error('[followUpSheet]', e);
+            win.close();
+            toast('❌ تعذّر تجهيز الكشف — تحقق من الاتصال وأعد المحاولة', true);
+        } finally {
+            setPrinting(false);
+        }
+    };
+
     const tabs = [
         { id: 'calendar', label: 'التقويم', emoji: '📅' },
         { id: 'month',    label: 'الشهر',   emoji: '🗓' },
@@ -181,6 +203,12 @@ function SessionsCalendar({ cases, clients, onOpenCase, onOpenReminders, onClien
                 }, t.count)
             ))
         ),
+        React.createElement('button', {
+            onClick: printFollowUpSheet,
+            disabled: printing,
+            'data-testid': 'print-follow-up-sheet',
+            className: "w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/5 border border-white/10 text-[12px] font-black text-slate-300 active:scale-95 disabled:opacity-50"
+        }, printing ? '⏳ جاري تجهيز الكشف...' : '🖨️ طباعة كشف الفائت'),
         activeTab === 'month'    && React.createElement(MonthListTab,  { cases, clients, onOpenCase, onOpenReminders, onOpenStandalone: setStandaloneTarget, refreshKey }),
         activeTab === 'calendar' && React.createElement(CalendarTab,   { cases, clients, onOpenCase, onOpenStandalone: setStandaloneTarget, refreshKey }),
         activeTab === 'missed'   && React.createElement(MissedTab,     { cases, clients, onOpenCase, onOpenReminders, onOpenStandalone: setStandaloneTarget, refreshKey })
