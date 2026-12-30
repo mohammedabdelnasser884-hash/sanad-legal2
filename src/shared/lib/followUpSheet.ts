@@ -50,8 +50,18 @@ export function groupByCourt(rows: SheetSessionRow[]): Array<{ court: string; ro
         }));
 }
 
-const fmt = (d: string) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
+// علامة RLM حوالين الشرطة عشان اليوم يظهر على اليمين بعد تحويل الأرقام
+const fmt = (d: string) => (d ? d.slice(0, 10).split('-').reverse().join('\u200F/\u200F') : '');
 const cell = (v: string) => escapeHtml(v || '—');
+
+/** أرقام إنجليزي/فارسي → أرقام عربية، من غير ما تلمس وسوم HTML أو رموز زي &#39; */
+export function toArabicDigits(html: string): string {
+    return html.replace(/(<[^>]*>|&#?\w+;)|[0-9۰-۹]/g, (match: string, skip?: string) => {
+        if (skip) return skip;
+        const code = match.charCodeAt(0);
+        return String.fromCharCode(0x0660 + (code >= 0x06f0 ? code - 0x06f0 : code - 0x30));
+    });
+}
 
 export function buildFollowUpSheetHtml(sessions: SheetSessionRow[], tasks: SheetTaskRow[], todayStr: string): string {
     let n = 0;
@@ -78,7 +88,7 @@ export function buildFollowUpSheetHtml(sessions: SheetSessionRow[], tasks: Sheet
 </tbody></table>` : '';
 
     return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
-<title>كشف متابعة الفائت - ${fmt(todayStr)}</title>${PDF_FONT_LINK}
+<title>كشف متابعة الفائت - ${toArabicDigits(fmt(todayStr))}</title>${PDF_FONT_LINK}
 <style>
 @page{size:A4 landscape;margin:10mm}
 *{margin:0;padding:0;box-sizing:border-box}
@@ -93,10 +103,10 @@ th,td{border:1px solid #000;padding:4px;vertical-align:top;text-align:right;over
 th{background:#eee;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 td{height:52px}
 .vs,.muted{font-size:9pt;color:#444}
-</style></head><body>
+</style></head><body>${toArabicDigits(`
 <h1>كشف متابعة الجلسات والمهام الفائتة</h1>
 <div class="meta"><span>تاريخ الكشف: ${fmt(todayStr)}</span><span>المحامي: ........................</span></div>
-${courts || '<p>لا توجد جلسات فائتة.</p>'}${taskTable}
+${courts || '<p>لا توجد جلسات فائتة.</p>'}${taskTable}`)}
 <script>window.onload=()=>{document.fonts.ready.then(()=>window.print())}</script>
 </body></html>`;
 }
