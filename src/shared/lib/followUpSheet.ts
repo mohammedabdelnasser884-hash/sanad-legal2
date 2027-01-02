@@ -63,6 +63,57 @@ export function toArabicDigits(html: string): string {
     });
 }
 
+// بيقسّم محتوى الكشف على ورق A4 بالعرض (نفس التقسيم على الشاشة وفي الطباعة).
+// كل صفحة بتتكرر فيها عناوين الجدول، والمحكمة اللي بتكمّل بتتكتب "(تابع)".
+const PAGINATE_SCRIPT = `
+function paginate(){
+  var src=document.getElementById('src'),pages=document.getElementById('pages'),body;
+  function newPage(){
+    var page=document.createElement('section');page.className='page';
+    body=document.createElement('div');body.className='body';
+    page.appendChild(body);pages.appendChild(page);
+  }
+  function full(){return body.scrollHeight>body.clientHeight+1}
+  newPage();
+  var heading=null;
+  Array.prototype.slice.call(src.children).forEach(function(el){
+    if(el.tagName==='H2'){heading=el;return}
+    if(el.tagName!=='TABLE'){body.appendChild(el);return}
+    var rows=Array.prototype.slice.call(el.tBodies[0].rows),title,table;
+    function start(continued){
+      title=heading.cloneNode(true);
+      if(continued)title.appendChild(document.createTextNode(' (تابع)'));
+      table=el.cloneNode(true);table.tBodies[0].innerHTML='';
+      body.appendChild(title);body.appendChild(table);
+    }
+    start(false);
+    var continued=false;
+    rows.forEach(function(row){
+      table.tBodies[0].appendChild(row);
+      if(!full())return;
+      var alone=table.tBodies[0].rows.length===1;
+      if(alone&&body.firstChild===title)return; // صف أطول من صفحة كاملة
+      table.tBodies[0].removeChild(row);
+      if(alone){body.removeChild(title);body.removeChild(table)}else{continued=true}
+      newPage();start(continued);table.tBodies[0].appendChild(row);
+    });
+  });
+  src.parentNode.removeChild(src);
+  function ar(n){return String(n).replace(/[0-9]/g,function(d){return String.fromCharCode(1632+Number(d))})}
+  var all=pages.children;
+  for(var i=0;i<all.length;i++){
+    var foot=document.createElement('div');foot.className='foot';
+    foot.textContent='صفحة '+ar(i+1)+' من '+ar(all.length);all[i].appendChild(foot);
+  }
+  // على الموبايل: صغّر الورقة لعرض الشاشة
+  var zoom=Math.min(1,(document.documentElement.clientWidth-16)/all[0].offsetWidth);
+  pages.style.zoom=zoom;
+  document.getElementById('print').disabled=false;
+}
+var fontsTimeout=new Promise(function(r){setTimeout(r,2500)});
+Promise.race([document.fonts.ready,fontsTimeout]).then(paginate);
+`;
+
 export function buildFollowUpSheetHtml(sessions: SheetSessionRow[], tasks: SheetTaskRow[], todayStr: string): string {
     let n = 0;
     const courts = groupByCourt(sessions).map((g) => `
@@ -87,12 +138,20 @@ export function buildFollowUpSheetHtml(sessions: SheetSessionRow[], tasks: Sheet
 <tr><td>${i + 1}</td><td>${cell(t.title)}${t.notes ? `<div class="muted">${escapeHtml(t.notes)}</div>` : ''}</td><td class="date">${fmt(t.dueDate)}</td><td></td></tr>`).join('')}
 </tbody></table>` : '';
 
-    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>كشف متابعة الفائت - ${toArabicDigits(fmt(todayStr))}</title>${PDF_FONT_LINK}
 <style>
-@page{size:A4 landscape;margin:10mm}
+@page{size:A4 landscape;margin:0}
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:${PDF_FONT_FAMILY};color:#000;background:#fff;padding:12px;font-size:11pt}
+body{font-family:${PDF_FONT_FAMILY};color:#000;background:#666;font-size:11pt}
+.bar{position:sticky;top:0;z-index:1;display:flex;gap:8px;justify-content:center;padding:10px;background:#1a1a2e}
+.bar button{font:inherit;font-weight:700;font-size:16px;padding:10px 28px;border:0;border-radius:8px;background:#D4AF37;color:#1a1a2e}
+.bar button:disabled{opacity:.5}
+.page{position:relative;width:297mm;height:209mm;margin:8px auto;padding:10mm 10mm 12mm;background:#fff;overflow:hidden}
+.body{height:100%;overflow:hidden;display:flow-root}
+.foot{position:absolute;bottom:4mm;left:0;right:0;text-align:center;font-size:9pt}
+#src{position:absolute;visibility:hidden;width:277mm}
+@media print{body{background:#fff}.bar{display:none}#pages{zoom:1!important}.page{margin:0;break-after:page}.page:last-child{break-after:auto}}
 h1{font-size:16pt;text-align:center}
 .meta{display:flex;justify-content:space-between;margin:8px 0}
 h2{font-size:13pt;margin:12px 0 4px;break-after:avoid}
@@ -104,11 +163,13 @@ th{background:#eee;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 td{height:52px}
 .date{white-space:nowrap;overflow-wrap:normal}
 .vs,.muted{font-size:9pt;color:#444}
-</style></head><body>${toArabicDigits(`
+</style></head><body>
+<div class="bar"><button id="print" disabled onclick="window.print()">🖨️ طباعة / حفظ PDF</button><button onclick="window.close()">إغلاق</button></div>
+<div id="pages"></div><div id="src">${toArabicDigits(`
 <h1>كشف متابعة الجلسات والمهام الفائتة</h1>
 <div class="meta"><span>تاريخ الكشف: ${fmt(todayStr)}</span><span>المحامي: ........................</span></div>
-${courts || '<p>لا توجد جلسات فائتة.</p>'}${taskTable}`)}
-<script>window.onload=()=>{document.fonts.ready.then(()=>window.print())}</script>
+${courts || '<p>لا توجد جلسات فائتة.</p>'}${taskTable}`)}</div>
+<script>${PAGINATE_SCRIPT}</script>
 </body></html>`;
 }
 
