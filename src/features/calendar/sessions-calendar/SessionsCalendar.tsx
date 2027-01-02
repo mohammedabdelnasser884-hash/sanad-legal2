@@ -7,7 +7,7 @@ import { db } from '../../../supabaseClient';
 import { fetchMissedSessions } from '../../../shared/lib/dataAccess';
 import { I } from '../../../constants';
 import { toast } from '../../../shared/lib/notifications';
-import { loadFollowUpSheet, buildFollowUpSheetHtml } from '../../../shared/lib/followUpSheet';
+import { loadFollowUpSheet, buildFollowUpSheetHtml, setupSheetWindow } from '../../../shared/lib/followUpSheet';
 import type { MappedCase, MappedClient } from '../../../hooks/useAppData';
 import type { CaseSessionRow } from '../../../types';
 import type { NavigationState } from '../../../useNavigation';
@@ -133,6 +133,7 @@ function SessionsCalendar({ cases, clients, onOpenCase, onOpenReminders, onClien
             const { rows, tasks } = await loadFollowUpSheet(db, todayStr);
             win.document.write(buildFollowUpSheetHtml(rows, tasks, todayStr));
             win.document.close();
+            setupSheetWindow(win);
         } catch (e) {
             console.error('[followUpSheet]', e);
             win.close();
