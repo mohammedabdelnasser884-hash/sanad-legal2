@@ -65,54 +65,77 @@ export function toArabicDigits(html: string): string {
 
 // بيقسّم محتوى الكشف على ورق A4 بالعرض (نفس التقسيم على الشاشة وفي الطباعة).
 // كل صفحة بتتكرر فيها عناوين الجدول، والمحكمة اللي بتكمّل بتتكتب "(تابع)".
-const PAGINATE_SCRIPT = `
-function paginate(){
-  var src=document.getElementById('src'),pages=document.getElementById('pages'),body;
-  function newPage(){
-    var page=document.createElement('section');page.className='page';
-    body=document.createElement('div');body.className='body';
-    page.appendChild(body);pages.appendChild(page);
-  }
-  function full(){return body.scrollHeight>body.clientHeight+1}
-  newPage();
-  var heading=null;
-  Array.prototype.slice.call(src.children).forEach(function(el){
-    if(el.tagName==='H2'){heading=el;return}
-    if(el.tagName!=='TABLE'){body.appendChild(el);return}
-    var rows=Array.prototype.slice.call(el.tBodies[0].rows),title,table;
-    function start(continued){
-      title=heading.cloneNode(true);
-      if(continued)title.appendChild(document.createTextNode(' (تابع)'));
-      table=el.cloneNode(true);table.tBodies[0].innerHTML='';
-      body.appendChild(title);body.appendChild(table);
-    }
-    start(false);
-    var continued=false;
-    rows.forEach(function(row){
-      table.tBodies[0].appendChild(row);
-      if(!full())return;
-      var alone=table.tBodies[0].rows.length===1;
-      if(alone&&body.firstChild===title)return; // صف أطول من صفحة كاملة
-      table.tBodies[0].removeChild(row);
-      if(alone){body.removeChild(title);body.removeChild(table)}else{continued=true}
-      newPage();start(continued);table.tBodies[0].appendChild(row);
+// ⚠️ بيتنادى من كود التطبيق نفسه: سياسة الأمان (CSP: script-src 'self') بتمنع
+// أي <script> أو onclick مكتوب جوه صفحة الكشف.
+export function setupSheetWindow(win: Window): void {
+    const doc = win.document;
+    const print = doc.getElementById('print') as HTMLButtonElement;
+    print.addEventListener('click', () => win.print());
+    doc.getElementById('close')!.addEventListener('click', () => win.close());
+    const fontsTimeout = new Promise((resolve) => setTimeout(resolve, 2500));
+    void Promise.race([doc.fonts.ready, fontsTimeout]).then(() => {
+        paginate(win);
+        print.disabled = false;
     });
-  });
-  src.parentNode.removeChild(src);
-  function ar(n){return String(n).replace(/[0-9]/g,function(d){return String.fromCharCode(1632+Number(d))})}
-  var all=pages.children;
-  for(var i=0;i<all.length;i++){
-    var foot=document.createElement('div');foot.className='foot';
-    foot.textContent='صفحة '+ar(i+1)+' من '+ar(all.length);all[i].appendChild(foot);
-  }
-  // على الموبايل: صغّر الورقة لعرض الشاشة
-  var zoom=Math.min(1,(document.documentElement.clientWidth-16)/all[0].offsetWidth);
-  pages.style.zoom=zoom;
-  document.getElementById('print').disabled=false;
 }
-var fontsTimeout=new Promise(function(r){setTimeout(r,2500)});
-Promise.race([document.fonts.ready,fontsTimeout]).then(paginate);
-`;
+
+function paginate(win: Window): void {
+    const doc = win.document;
+    const src = doc.getElementById('src')!;
+    const pages = doc.getElementById('pages')!;
+    let body!: HTMLElement;
+    const newPage = () => {
+        const page = doc.createElement('section');
+        page.className = 'page';
+        body = doc.createElement('div');
+        body.className = 'body';
+        page.appendChild(body);
+        pages.appendChild(page);
+    };
+    const full = () => body.scrollHeight > body.clientHeight + 1;
+    newPage();
+    let heading: Element | null = null;
+    for (const el of Array.from(src.children)) {
+        if (el.tagName === 'H2') { heading = el; continue; }
+        if (el.tagName !== 'TABLE') { body.appendChild(el); continue; }
+        const source = el as HTMLTableElement;
+        let title!: Element;
+        let table!: HTMLTableElement;
+        const start = (continued: boolean) => {
+            title = heading!.cloneNode(true) as Element;
+            if (continued) title.appendChild(doc.createTextNode(' (تابع)'));
+            table = source.cloneNode(true) as HTMLTableElement;
+            table.tBodies[0].innerHTML = '';
+            body.appendChild(title);
+            body.appendChild(table);
+        };
+        const rows = Array.from(source.tBodies[0].rows);
+        start(false);
+        let continued = false;
+        for (const row of rows) {
+            table.tBodies[0].appendChild(row);
+            if (!full()) continue;
+            const alone = table.tBodies[0].rows.length === 1;
+            if (alone && body.firstChild === title) continue; // صف أطول من صفحة كاملة
+            table.tBodies[0].removeChild(row);
+            if (alone) { title.remove(); table.remove(); } else { continued = true; }
+            newPage();
+            start(continued);
+            table.tBodies[0].appendChild(row);
+        }
+    }
+    src.remove();
+    const all = Array.from(pages.children) as HTMLElement[];
+    all.forEach((page, i) => {
+        const foot = doc.createElement('div');
+        foot.className = 'foot';
+        foot.textContent = toArabicDigits(`صفحة ${i + 1} من ${all.length}`);
+        page.appendChild(foot);
+    });
+    // على الموبايل: صغّر الورقة لعرض الشاشة
+    const zoom = Math.min(1, (doc.documentElement.clientWidth - 16) / all[0].offsetWidth);
+    pages.style.setProperty('zoom', String(zoom));
+}
 
 export function buildFollowUpSheetHtml(sessions: SheetSessionRow[], tasks: SheetTaskRow[], todayStr: string): string {
     let n = 0;
@@ -164,12 +187,11 @@ td{height:52px}
 .date{white-space:nowrap;overflow-wrap:normal}
 .vs,.muted{font-size:9pt;color:#444}
 </style></head><body>
-<div class="bar"><button id="print" disabled onclick="window.print()">🖨️ طباعة / حفظ PDF</button><button onclick="window.close()">إغلاق</button></div>
+<div class="bar"><button id="print" disabled>🖨️ طباعة / حفظ PDF</button><button id="close">إغلاق</button></div>
 <div id="pages"></div><div id="src">${toArabicDigits(`
 <h1>كشف متابعة الجلسات والمهام الفائتة</h1>
 <div class="meta"><span>تاريخ الكشف: ${fmt(todayStr)}</span><span>المحامي: ........................</span></div>
 ${courts || '<p>لا توجد جلسات فائتة.</p>'}${taskTable}`)}</div>
-<script>${PAGINATE_SCRIPT}</script>
 </body></html>`;
 }
 
